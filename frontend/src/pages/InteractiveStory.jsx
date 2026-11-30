@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import jsPDF from "jspdf";
 import { useNavigate, useLocation } from "react-router-dom";
+import api from "../api/axios";
 
 const PARCHMENT = "#f5e6c8";
 const INK = "#2c1a0e";
@@ -595,12 +596,10 @@ const saveCompletedStoryToDB = async (payload) => {
       text: payload.finalText,
     };
 
-    await fetch(`${API_BASE}/story/completed`, {
-      method: "POST",
-      headers: apiHeaders(),
-      body: JSON.stringify({ ...payload, chapters }),
-    });
-  } catch (_) {}
+    await api.post("/story/completed", { ...payload, chapters });
+  } catch (err) {
+    console.error("Failed to save story to archive:", err);
+  }
 };
 // ─── PDF Export ───────────────────────────────────────────────────────────────
 const exportToPDF = (storyTitle, storySegments, currentText, genre, ageGroup) => {

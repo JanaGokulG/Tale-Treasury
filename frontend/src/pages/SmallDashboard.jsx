@@ -3,6 +3,7 @@ import AboutPage from "../components/AboutPage";
 import StoryArchive from "../components/StoryArchive";
 import api from "../api/axios";
 import { useNavigate } from "react-router-dom";
+import { logoutUserWithApi } from "../services/authService";
 /* ─────────────────────────────────────────────────────────────────────────
    CONSTANTS  (no mock user/streak/deleted — all come from backend)
 ───────────────────────────────────────────────────────────────────────── */
@@ -1049,15 +1050,8 @@ export default function LofiDashboardSmall() {
 
   /* ── Logout handler ── */
   const handleLogout = async () => {
-    try {
-      await api.post("/auth/logout");
-    } catch (err) {
-      // proceed even if server call fails
-    } finally {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      localStorage.removeItem("userLoginTimestamp");
-      window.location.href = "/login"; // adjust path if yours differs
+    if (window.confirm("Are you sure you want to logout?")) {
+      logoutUserWithApi();
     }
   };
 
