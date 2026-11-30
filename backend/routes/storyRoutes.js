@@ -1,9 +1,10 @@
 import express from "express";
-import { saveStorySession, getStorySession, clearStorySession, saveCompletedStory, getCompletedStories, deleteCompletedStory, getStoryById } from "../controllers/storyControllers.js";
+import { saveStorySession, getStorySession, clearStorySession, saveCompletedStory, getCompletedStories, deleteCompletedStory, getStoryById, generateStory } from "../controllers/storyControllers.js";
 import { protect } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
+router.post("/generate", protect, generateStory);
 router.get("/session", protect, getStorySession);
 router.post("/session", protect, saveStorySession);
 router.delete("/session", protect, clearStorySession);

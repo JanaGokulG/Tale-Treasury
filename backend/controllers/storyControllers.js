@@ -87,3 +87,57 @@ export const getStoryById = async (req, res) => {
     res.status(500).json({ message: "Failed to fetch story" });
   }
 };
+
+// Stream story generation via Groq API
+export const generateStory = async (req, res) => {
+  try {
+    const { messages } = req.body;
+    if (!Array.isArray(messages) || messages.length === 0) {
+      return res.status(400).json({ message: "messages array is required" });
+    }
+
+    if (!process.env.GROQ_API_KEY) {
+      return res.status(500).json({ message: "GROQ_API_KEY is not configured on the server" });
+    }
+
+    const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
+        messages,
+        stream: true,
+      }),
+    });
+
+    if (!groqRes.ok || !groqRes.body) {
+      const errText = await groqRes.text().catch(() => "Groq API error");
+      return res.status(groqRes.status || 502).json({ message: errText });
+    }
+
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+
+    const reader = groqRes.body.getReader();
+    const decoder = new TextDecoder();
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      res.write(decoder.decode(value, { stream: true }));
+    }
+
+    res.end();
+  } catch (err) {
+    console.error("Groq generation error:", err);
+    if (!res.headersSent) {
+      res.status(500).json({ message: "Failed to generate story" });
+    } else {
+      res.end();
+    }
+  }
+};

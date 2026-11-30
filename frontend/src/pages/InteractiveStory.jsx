@@ -549,8 +549,6 @@ const QuillSVG = ({ animating }) => (
   </svg>
 );
 
-const OLLAMA_BASE = import.meta.env.VITE_OLLAMA_URL || "http://localhost:11434";
-
 // ─── API helpers ──────────────────────────────────────────────────────────────
 const apiHeaders = () => ({
   "Content-Type": "application/json",
@@ -909,12 +907,16 @@ CHOICE 2: [Specific action, 5–12 words, no question marks]`;
     };
   };
 
-  const streamFromOllama = async (messages, onChunk) => {
-    const response = await fetch(`${OLLAMA_BASE}/api/chat`, {
+  const streamFromGroq = async (messages, onChunk) => {
+    const response = await fetch(`${API_BASE}/story/generate`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "mistral", messages, stream: true })
+      headers: apiHeaders(),
+      body: JSON.stringify({ messages })
     });
+
+    if (!response.ok || !response.body) {
+      throw new Error(`Story generation failed (${response.status})`);
+    }
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -928,11 +930,15 @@ CHOICE 2: [Specific action, 5–12 words, no question marks]`;
       const lines = buffer.split("\n");
       buffer = lines.pop() || "";
       for (const line of lines) {
-        if (!line.trim()) continue;
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.startsWith("data:")) continue;
+        const payload = trimmed.slice(5).trim();
+        if (payload === "[DONE]") continue;
         try {
-          const parsed = JSON.parse(line);
-          if (parsed.message?.content) {
-            fullText += parsed.message.content;
+          const parsed = JSON.parse(payload);
+          const delta = parsed.choices?.[0]?.delta?.content;
+          if (delta) {
+            fullText += delta;
             onChunk(fullText);
           }
         } catch (_) {}
@@ -981,7 +987,7 @@ CHOICE 2: [Specific action, 5–12 words, no question marks]`;
       ];
 
       let finalText = "";
-      await streamFromOllama(messages, (ft) => {
+      await streamFromGroq(messages, (ft) => {
         finalText = ft;
         const live = parseResponse(ft, false);
         if (live.title) setStoryTitle(live.title);
@@ -997,7 +1003,7 @@ CHOICE 2: [Specific action, 5–12 words, no question marks]`;
 
       autoSave({ ...sessionBase, isGenerating: false, storyTitle: parsed.title, currentText: parsed.story, choices: finalChoices });
     } catch (err) {
-      const errText = "The quill could not reach the mistral...\n\nMake sure Ollama is running on http://localhost:11434 with the mistral model loaded.";
+      const errText = "The quill could not reach the storyteller...\n\nPlease try again in a moment.";
       setCurrentText(errText);
       setChoices([]);
       autoSave({ ...sessionBase, isGenerating: false, currentText: errText, choices: [] });
@@ -1042,7 +1048,7 @@ CHOICE 2: [Specific action, 5–12 words, no question marks]`;
       }
 
       let finalText = "";
-      await streamFromOllama(messages, (ft) => {
+      await streamFromGroq(messages, (ft) => {
         finalText = ft;
         const live = parseResponse(ft, willBeFinal);
         setCurrentText(live.story);
@@ -1072,7 +1078,7 @@ CHOICE 2: [Specific action, 5–12 words, no question marks]`;
         autoSave({ ...sessionPatch, isGenerating: false, currentText: parsed.story, choices: fc });
       }
     } catch (err) {
-      const errText = "The story thread was lost to the mists...\n\nCheck that Ollama is still running.";
+      const errText = "The story thread was lost to the mists...\n\nPlease try again in a moment.";
       setCurrentText(errText);
       setChoices([]);
       autoSave({ ...sessionPatch, isGenerating: false, currentText: errText, choices: [] });
