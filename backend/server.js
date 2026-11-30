@@ -19,8 +19,12 @@ const app = express();
 // middleware
 
 
+const allowedOrigins = process.env.CLIENT_URL
+  ? process.env.CLIENT_URL.split(",").map((url) => url.trim())
+  : ["http://localhost:5173"];
+
 app.use(cors({
-  origin: "http://localhost:5173", // your frontend
+  origin: allowedOrigins,
   credentials: true
 }));
 app.use(express.json());

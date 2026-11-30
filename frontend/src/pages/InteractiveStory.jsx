@@ -549,7 +549,7 @@ const QuillSVG = ({ animating }) => (
   </svg>
 );
 
-const OLLAMA_BASE = "http://localhost:11434";
+const OLLAMA_BASE = import.meta.env.VITE_OLLAMA_URL || "http://localhost:11434";
 
 // ─── API helpers ──────────────────────────────────────────────────────────────
 const apiHeaders = () => ({
