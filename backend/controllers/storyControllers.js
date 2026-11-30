@@ -107,7 +107,7 @@ export const generateStory = async (req, res) => {
         Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
       },
       body: JSON.stringify({
-        model: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
+        model: process.env.GROQ_MODEL || "qwen/qwen3.8-27b",
         messages,
         stream: true,
       }),
