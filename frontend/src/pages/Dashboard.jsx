@@ -5,6 +5,7 @@ import api from "../api/axios";
 import { useNavigate } from "react-router-dom";
 import AboutPage from "../components/AboutPage";
 import StoryArchive from "../components/StoryArchive";
+import { logoutUserWithApi } from "../services/authService";
 
 
 /* ── MOCK DATA ──────────────────────────────────────────────────────────── */
@@ -538,22 +539,6 @@ function NavBook({ title, color, spine, w, h, tilt = 0, onClick }) {
     </Tip>
   );
 }
-
-
-/* ── Logout helper ───────────────────────────────────────────────────────── */
-const logoutUserWithApi = async () => {
-  try {
-    await api.post("/auth/logout");
-    localStorage.removeItem("userLoginTimestamp");
-  } catch (err) {
-    console.warn("Backend logout failed", err);
-  } finally {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    localStorage.removeItem("userLoginTimestamp");
-    window.location.href = "/";
-  }
-};
 
 
 /* ── Shelves ─────────────────────────────────────────────────────────────── */

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import jsPDF from "jspdf";
 import { useNavigate, useLocation } from "react-router-dom";
+import api from "../api/axios";
 
 const PARCHMENT = "#f5e6c8";
 const INK = "#2c1a0e";
@@ -593,12 +594,10 @@ const saveCompletedStoryToDB = async (payload) => {
       text: payload.finalText,
     };
 
-    await fetch(`${API_BASE}/story/completed`, {
-      method: "POST",
-      headers: apiHeaders(),
-      body: JSON.stringify({ ...payload, chapters }),
-    });
-  } catch (err) { console.debug("save error", err); }
+    await api.post("/story/completed", { ...payload, chapters });
+  } catch (err) {
+    console.error("Failed to save story to archive:", err);
+  }
 };
 // ─── PDF Export ───────────────────────────────────────────────────────────────
 const exportToPDF = (storyTitle, storySegments, currentText, genre, ageGroup) => {
@@ -912,18 +911,15 @@ CHOICE 2: [Specific action, 5–12 words, no question marks]`;
     };
   };
 
-  const streamFromGroq = async (systemPrompt, messages, onChunk) => {
+  const streamFromGroq = async (messages, onChunk) => {
     const response = await fetch(`${API_BASE}/story/generate`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${getToken()}`,
-      },
-      body: JSON.stringify({ systemPrompt, messages })
+      headers: apiHeaders(),
+      body: JSON.stringify({ messages })
     });
 
-    if (!response.ok) {
-      throw new Error("Network response was not ok");
+    if (!response.ok || !response.body) {
+      throw new Error(`Story generation failed (${response.status})`);
     }
 
     const reader = response.body.getReader();
@@ -938,11 +934,16 @@ CHOICE 2: [Specific action, 5–12 words, no question marks]`;
       const lines = buffer.split("\n\n");
       buffer = lines.pop() || "";
       for (const line of lines) {
-        if (!line.trim()) continue;
-        if (line.startsWith("data: ")) {
-          const rawData = line.substring(6).trim();
-          if (rawData === "[DONE]") {
-            continue;
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.startsWith("data:")) continue;
+        const payload = trimmed.slice(5).trim();
+        if (payload === "[DONE]") continue;
+        try {
+          const parsed = JSON.parse(payload);
+          const delta = parsed.choices?.[0]?.delta?.content;
+          if (delta) {
+            fullText += delta;
+            onChunk(fullText);
           }
           try {
             const parsed = JSON.parse(rawData);
@@ -1003,7 +1004,7 @@ CHOICE 2: [Specific action, 5–12 words, no question marks]`;
       ];
 
       let finalText = "";
-      await streamFromGroq(sys, messages, (ft) => {
+      await streamFromGroq(messages, (ft) => {
         finalText = ft;
         const live = parseResponse(ft, false);
         if (live.title) setStoryTitle(live.title);
@@ -1019,9 +1020,7 @@ CHOICE 2: [Specific action, 5–12 words, no question marks]`;
 
       autoSave({ ...sessionBase, isGenerating: false, storyTitle: parsed.title, currentText: parsed.story, choices: finalChoices });
     } catch (err) {
-      const errText = err.isFriendly
-        ? err.message
-        : "The magic quill slipped. Please try again.";
+      const errText = "The quill could not reach the storyteller...\n\nPlease try again in a moment.";
       setCurrentText(errText);
       setChoices([]);
       autoSave({ ...sessionBase, isGenerating: false, currentText: errText, choices: [] });
@@ -1066,7 +1065,7 @@ CHOICE 2: [Specific action, 5–12 words, no question marks]`;
       }
 
       let finalText = "";
-      await streamFromGroq(sys, messagesToSend, (ft) => {
+      await streamFromGroq(messages, (ft) => {
         finalText = ft;
         const live = parseResponse(ft, willBeFinal);
         setCurrentText(live.story);
@@ -1096,9 +1095,7 @@ CHOICE 2: [Specific action, 5–12 words, no question marks]`;
         autoSave({ ...sessionPatch, isGenerating: false, currentText: parsed.story, choices: fc });
       }
     } catch (err) {
-      const errText = err.isFriendly
-        ? err.message
-        : "The magic quill slipped. Please try again.";
+      const errText = "The story thread was lost to the mists...\n\nPlease try again in a moment.";
       setCurrentText(errText);
       setChoices([]);
       autoSave({ ...sessionPatch, isGenerating: false, currentText: errText, choices: [] });
